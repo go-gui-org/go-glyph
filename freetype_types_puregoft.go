@@ -447,6 +447,36 @@ type ftFont struct {
 	// A fallback font opened for this font's text uses the same varSpec, as
 	// the renderer does from the item's style.
 	vary varSpec
+	// feats are the user OpenType features (TextStyle.Features) handed to
+	// HarfBuzz on every shape. nil in the common case, so the default path
+	// allocates nothing. Built once per font by shapingFeatures.
+	feats []harfbuzz.Feature
+}
+
+// shapingFeatures converts the OpenType features of a TextStyle to HarfBuzz
+// features that apply to the whole text. It returns nil when none apply.
+//
+// "subs" and "sups" are skipped: layout synthesizes them by shrinking and
+// shifting the run (layout_ft.go), so shaping them too would apply the effect
+// twice. A tag that is not exactly 4 ASCII bytes is skipped, as the font
+// could never match it.
+func shapingFeatures(ff *FontFeatures) []harfbuzz.Feature {
+	if ff == nil {
+		return nil
+	}
+	var out []harfbuzz.Feature
+	for _, f := range ff.OpenTypeFeatures {
+		if f.Tag == "subs" || f.Tag == "sups" || len(f.Tag) != 4 || f.Value < 0 {
+			continue
+		}
+		out = append(out, harfbuzz.Feature{
+			Tag:   ot.NewTag(f.Tag[0], f.Tag[1], f.Tag[2], f.Tag[3]),
+			Value: uint32(f.Value),
+			Start: harfbuzz.FeatureGlobalStart,
+			End:   harfbuzz.FeatureGlobalEnd,
+		})
+	}
+	return out
 }
 
 // newFTFont creates a shaping font from a TextStyle, trying the
@@ -515,7 +545,7 @@ func (f *ftFont) close() {
 // shaping font is borrowed from the face pool for the duration of the shape
 // only.
 func (f ftFont) shape(text string) *harfbuzz.Buffer {
-	return shapeBuffer(f.cf, f.scale, f.vary.ptem(f.size), text)
+	return shapeBuffer(f.cf, f.scale, f.vary.ptem(f.size), text, f.feats)
 }
 
 // shapeBufPool recycles HarfBuzz buffers across shapes. NewBuffer starts with
@@ -529,7 +559,7 @@ func (f ftFont) shape(text string) *harfbuzz.Buffer {
 //
 // Caveat: the per-buffer plan cache matches on segment properties and user
 // features but NOT variation coords. That is safe only while this path shapes
-// with Shape(hb, nil) and never applies variation coords to the pooled
+// without variation coords and never applies variation coords to the pooled
 // harfbuzz.Fonts; if variable-font support is added here, pooled buffers must
 // stop caching plans (or the fork's plan.equal must learn about coords).
 var shapeBufPool = sync.Pool{
@@ -570,7 +600,8 @@ func releaseShapeBuffer(buf *harfbuzz.Buffer) {
 // to its pool after a clean shape; after a recovered panic both the font and
 // the buffer are discarded, since the panic may have left either corrupt
 // mid-shape.
-func shapeBuffer(cf *cachedFace, scale int32, ptem float32, text string) *harfbuzz.Buffer {
+func shapeBuffer(cf *cachedFace, scale int32, ptem float32, text string,
+	feats []harfbuzz.Feature) *harfbuzz.Buffer {
 	if cf == nil || len(text) == 0 {
 		return nil
 	}
@@ -586,7 +617,7 @@ func shapeBuffer(cf *cachedFace, scale int32, ptem float32, text string) *harfbu
 	}
 	buf.GuessSegmentProperties()
 	hb := cf.getHB(scale, ptem)
-	if !safeShape(buf, hb) {
+	if !safeShape(buf, hb, feats) {
 		return nil // discard hb AND buf: neither returns to its pool
 	}
 	cf.putHB(hb)
@@ -600,13 +631,14 @@ func shapeBuffer(cf *cachedFace, scale int32, ptem float32, text string) *harfbu
 // form). A panicking font is reported as unable to shape the text so callers
 // fall through to the next fallback font or to text-based rendering, rather
 // than crashing the host process. Returns false on panic.
-func safeShape(buf *harfbuzz.Buffer, hb *harfbuzz.Font) (ok bool) {
+func safeShape(buf *harfbuzz.Buffer, hb *harfbuzz.Font,
+	feats []harfbuzz.Feature) (ok bool) {
 	defer func() {
 		if recover() != nil {
 			ok = false
 		}
 	}()
-	buf.Shape(hb, nil)
+	buf.Shape(hb, feats)
 	return true
 }
 

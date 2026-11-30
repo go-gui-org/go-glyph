@@ -1011,7 +1011,7 @@ func shapeWith(cf *cachedFace, size float64, v varSpec, text string) *harfbuzz.B
 	if cf == nil || !validRenderSize(size) {
 		return nil
 	}
-	return shapeBuffer(cf, int32(math.Round(size*64)), v.ptem(size), text)
+	return shapeBuffer(cf, int32(math.Round(size*64)), v.ptem(size), text, nil)
 }
 
 // clampBitmapDim keeps a bitmap dimension within the 1..MaxGlyphSize

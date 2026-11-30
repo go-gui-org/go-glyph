@@ -226,7 +226,12 @@ func (ctx *Context) ResolveFontName(fontDescStr string) (string, error) {
 
 // createFTFont builds an ftFont from TextStyle. Caller must call close().
 func (ctx *Context) createFTFont(style TextStyle) ftFont {
-	return newFTFont(ctx.ftLib, ctx.fontPaths, style, ctx.scaleFactor)
+	f := newFTFont(ctx.ftLib, ctx.fontPaths, style, ctx.scaleFactor)
+	// User features (e.g. liga=0 to turn off code ligatures) reach HarfBuzz
+	// through the font. Only the layout path shapes text; the bitmap path
+	// draws by glyph ID and needs none.
+	f.feats = shapingFeatures(style.Features)
+	return f
 }
 
 // faceInfo describes one face of a font file.
