@@ -8,6 +8,18 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [v1.31.0] - 2026-11-30
+
+### Added
+
+- **OpenType features reach the shaper (#212).**
+  `TextStyle.Features.OpenTypeFeatures` was dropped before HarfBuzz, so only
+  `subs` and `sups` had any effect, and those are made by size, not by shaping.
+  Features such as `liga=0` or `calt=0` now apply. Use them to turn off code
+  ligatures in fonts like Fira Code and JetBrains Mono. `subs`, `sups` and tags
+  that are not 4 bytes are skipped. A style with no features shapes as before.
+- go-gui's `tnum` (tabular numbers) in content transitions now takes effect.
+
 ## [v1.30.0] - 2026-11-25
 
 ### Added
