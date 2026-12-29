@@ -179,6 +179,8 @@ func (ctx *Context) AddFontFile(path string) error {
 	for _, fc := range faces {
 		registerFontPath(ctx.fontPaths, ctx.fontWeights, ctx.fontItalics,
 			ctx.families, fc.desc.Family, fc.desc.Aspect, fc.path)
+		registerVariableWeights(ctx.fontPaths, ctx.fontWeights, ctx.fontItalics,
+			fc.desc.Family, fc.desc.Aspect, fc.wghtMin, fc.wghtMax, fc.path)
 	}
 	return nil
 }
@@ -240,6 +242,9 @@ type faceInfo struct {
 	index int    // face index within the file
 	desc  font.Description
 	color bool // has a color-glyph table
+	// wghtMin and wghtMax are the range of the wght axis of a variable face.
+	// Both are 0 for a face without one.
+	wghtMin, wghtMax float32
 }
 
 // describeFace is font.Describe; a variable so tests can inject a panic.
@@ -281,11 +286,14 @@ func describeFontFaces(path string) (faces []faceInfo) {
 	faces = make([]faceInfo, 0, len(loaders))
 	for i, ld := range loaders {
 		desc, _ := describeFace(ld, nil)
+		lo, hi := wghtRange(ld)
 		faces = append(faces, faceInfo{
 			path:  facePath(path, i),
 			index: i,
 			desc:  desc,
 			color: hasColorTable(ld),
+
+			wghtMin: lo, wghtMax: hi,
 		})
 	}
 	return faces
@@ -336,10 +344,51 @@ func registerFontPath(fontPaths map[string]string,
 	styleKey := family + styleSuffix(bold, italic)
 	considerFontKey(fontPaths, keyWeights, keyItalics, styleKey,
 		aspect.Weight, italic, canonicalWeight(bold), path)
+	// Semibold is an extra key: the face stays in its Regular or Bold bucket
+	// too, so a family with no other face still resolves.
+	if isSemibold(aspect.Weight) {
+		considerFontKey(fontPaths, keyWeights, keyItalics,
+			family+semiboldSuffix(italic),
+			aspect.Weight, italic, font.WeightSemibold, path)
+	}
 	// The bare family key is the last-resort fallback in resolveFontPath,
 	// so it should hold the Regular-weight face when several weights exist.
 	considerFontKey(fontPaths, keyWeights, keyItalics, family,
 		aspect.Weight, italic, font.WeightNormal, path)
+}
+
+// registerVariableWeights files a variable face under the weight keys its wght
+// range [lo, hi] covers. It records the face one unit off the target weight, so
+// a static face of the exact weight wins in any walk order, and a farther face
+// such as Black does not. lo and hi are 0 for a face with no wght axis.
+func registerVariableWeights(fontPaths map[string]string,
+	keyWeights map[string]font.Weight, keyItalics map[string]bool,
+	family string, aspect font.Aspect, lo, hi float32, path string) {
+	if family == "" || hi <= 0 {
+		return
+	}
+	_, italic := aspectBoldItalic(aspect)
+	fill := func(key string, target font.Weight) {
+		if float32(target) >= lo && float32(target) <= hi {
+			considerFontKey(fontPaths, keyWeights, keyItalics, key,
+				target+1, italic, target, path)
+		}
+	}
+	fill(family+semiboldSuffix(italic), font.WeightSemibold)
+	fill(family+styleSuffix(true, italic), font.WeightBold)
+}
+
+// isSemibold reports whether a static face of weight w gets the Semibold key.
+func isSemibold(w font.Weight) bool {
+	return w >= font.WeightSemibold && w < font.WeightBold
+}
+
+// semiboldSuffix is styleSuffix for the semibold weight.
+func semiboldSuffix(italic bool) string {
+	if italic {
+		return "-SemiboldItalic"
+	}
+	return "-Semibold"
 }
 
 // listFontFamilies backs (*TextSystem).ListFontFamilies on native
@@ -598,6 +647,8 @@ func (s *fontScan) considerFace(fc faceInfo, aliases aliasTable) {
 	family := desc.Family
 	registerFontPath(s.ctx.fontPaths, s.ctx.fontWeights, s.ctx.fontItalics,
 		s.ctx.families, family, desc.Aspect, path)
+	registerVariableWeights(s.ctx.fontPaths, s.ctx.fontWeights,
+		s.ctx.fontItalics, family, desc.Aspect, fc.wghtMin, fc.wghtMax, path)
 
 	lowerFam := strings.ToLower(family)
 

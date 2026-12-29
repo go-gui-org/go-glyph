@@ -36,14 +36,21 @@ const (
 	GradientDiagonal                            // Top-left to bottom-right.
 )
 
-// Typeface specifies bold/italic style programmatically.
+// Typeface specifies weight and slant programmatically.
+//
+// Semibold (weight 600) draws with the first of these that the family has: a
+// semibold face, a variable face set to 600, the bold face, the regular face.
+// Many families have no semibold face (Helvetica, DejaVu Sans), so there
+// semibold looks the same as bold.
 type Typeface int
 
 const (
-	TypefaceRegular    Typeface = iota // Default — preserves font_name style.
-	TypefaceBold                       // Override to bold.
-	TypefaceItalic                     // Override to italic.
-	TypefaceBoldItalic                 // Override to bold+italic.
+	TypefaceRegular        Typeface = iota // Default — preserves font_name style.
+	TypefaceBold                           // Override to bold.
+	TypefaceItalic                         // Override to italic.
+	TypefaceBoldItalic                     // Override to bold+italic.
+	TypefaceSemibold                       // Override to semibold.
+	TypefaceSemiboldItalic                 // Override to semibold+italic.
 )
 
 // CompositionPhase tracks IME preedit state.

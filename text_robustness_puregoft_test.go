@@ -116,26 +116,26 @@ func TestFontFallbackPaths(t *testing.T) {
 	}
 	cases := []struct {
 		family string
-		bold   bool
+		weight int
 		want   []string
 	}{
-		{"Arial", true, []string{"/arial-bold.ttf", "/arial.ttf", "/sans.ttf"}},
-		{"Arial", false, []string{"/arial.ttf", "/sans.ttf"}},
+		{"Arial", 700, []string{"/arial-bold.ttf", "/arial.ttf", "/sans.ttf"}},
+		{"Arial", 400, []string{"/arial.ttf", "/sans.ttf"}},
 		// An unknown family resolves to the alias itself; it is not repeated.
-		{"Nope", false, []string{"/sans.ttf"}},
+		{"Nope", 400, []string{"/sans.ttf"}},
 	}
 	for _, c := range cases {
 		var buf [maxFallbackPaths]string
-		got := fontFallbackPaths(buf[:0], fontPaths, c.family, c.bold, false)
+		got := fontFallbackPaths(buf[:0], fontPaths, c.family, c.weight, false)
 		if !slices.Equal(got, c.want) {
-			t.Errorf("fontFallbackPaths(%q, bold=%v) = %q, want %q",
-				c.family, c.bold, got, c.want)
+			t.Errorf("fontFallbackPaths(%q, weight=%d) = %q, want %q",
+				c.family, c.weight, got, c.want)
 		}
 	}
 
 	allocs := testing.AllocsPerRun(100, func() {
 		var buf [maxFallbackPaths]string
-		_ = fontFallbackPaths(buf[:0], fontPaths, "Arial", true, false)
+		_ = fontFallbackPaths(buf[:0], fontPaths, "Arial", 700, false)
 	})
 	if allocs != 0 {
 		t.Errorf("fontFallbackPaths allocs = %v, want 0", allocs)
@@ -370,8 +370,8 @@ func BenchmarkMeasureString(b *testing.B) {
 	}
 	defer ctx.Free()
 	var item Item
-	family, size, bold, italic := resolveFTFontParams(item.Style, 1.0)
-	paths := fontFallbackPaths(nil, ftFontPathsSingleton, family, bold, italic)
+	family, size, weight, italic := resolveFTFontParams(item.Style, 1.0)
+	paths := fontFallbackPaths(nil, ftFontPathsSingleton, family, weight, italic)
 	if len(paths) == 0 {
 		b.Skip("no font installed")
 	}

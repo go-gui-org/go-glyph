@@ -40,8 +40,9 @@ func cssFontSize(style TextStyle) float64 {
 
 // CSS font-weight values for the Pango weight keywords.
 const (
-	cssWeightNormal = 400
-	cssWeightBold   = 700
+	cssWeightNormal   = 400
+	cssWeightSemibold = 600
+	cssWeightBold     = 700
 )
 
 // pangoCSSWeights maps Pango weight keywords to CSS font-weight values.
@@ -50,7 +51,7 @@ var pangoCSSWeights = map[string]int{
 	"light":      300,
 	"regular":    cssWeightNormal,
 	"medium":     500,
-	"semibold":   600,
+	"semibold":   cssWeightSemibold,
 	"bold":       cssWeightBold,
 	"ultrabold":  800,
 	"heavy":      900,
@@ -101,6 +102,10 @@ func buildCSSFont(style TextStyle) string {
 		italic = true
 	case TypefaceBoldItalic:
 		weight, italic = cssWeightBold, true
+	case TypefaceSemibold:
+		weight = cssWeightSemibold
+	case TypefaceSemiboldItalic:
+		weight, italic = cssWeightSemibold, true
 	default:
 		weight, italic = fontNameStyle(style.FontName)
 	}

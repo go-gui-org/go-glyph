@@ -4,6 +4,7 @@ package glyph
 
 import (
 	"math"
+	"slices"
 
 	"github.com/go-text/typesetting/font"
 	ot "github.com/go-text/typesetting/font/opentype"
@@ -28,8 +29,8 @@ import (
 // UI text was narrower and tighter than the same text in native apps.
 //
 // Here, the axis values for a face come from varSpec: opsz is the point size
-// (device px / scale factor) unless the caller sets it, and the caller's
-// VariationAxes set the other axes. Each set of values gets its own
+// (device px / scale factor) unless the caller sets it, wght is the style's
+// weight for semibold and bold, and the caller's VariationAxes override both. Each set of values gets its own
 // cachedFace (an "instance"), which shares the parsed *font.Font of its base
 // face. Layout and raster derive the instance from the same size and style,
 // so the advances layout shapes with are the advances of the outlines the
@@ -46,7 +47,11 @@ const maxVarAxes = 16
 // instance a live ftFont still holds stays valid; it is only no longer shared.
 const maxFaceInstances = 64
 
-var opszTag = ot.MustNewTag("opsz")
+var (
+	opszTag = ot.MustNewTag("opsz")
+	wghtTag = ot.MustNewTag("wght")
+	fvarTag = ot.MustNewTag("fvar")
+)
 
 // varSpec is what selects the instance of a variable font.
 type varSpec struct {
@@ -54,6 +59,10 @@ type varSpec struct {
 	// It turns the device px size into the point size that the auto opsz
 	// uses. 0 turns the auto opsz off.
 	scale float64
+	// weight is the CSS weight of the style. 600 and above sets wght, so a
+	// family that ships only as a variable font (SF) draws bold as bold. Below
+	// that, the font keeps its default instance.
+	weight int
 	// axes are the caller's axis values (TextStyle.Features.VariationAxes),
 	// in design units. A tag the font does not have is ignored. An opsz here
 	// replaces the auto value.
@@ -62,7 +71,7 @@ type varSpec struct {
 
 // varSpecFor returns the varSpec of a style drawn at scaleFactor.
 func varSpecFor(style TextStyle, scaleFactor float32) varSpec {
-	v := varSpec{scale: float64(scaleFactor)}
+	v := varSpec{scale: float64(scaleFactor), weight: styleWeight(style)}
 	if style.Features != nil {
 		v.axes = style.Features.VariationAxes
 	}
@@ -81,6 +90,7 @@ func (v varSpec) ptem(size float64) float32 {
 // hash returns a hash of v for map keys.
 func (v varSpec) hash() uint64 {
 	h := fnvHashF32(fnvOffsetBasis, float32(v.scale))
+	h = fnvHashU64(h, uint64(v.weight))
 	for _, a := range v.axes {
 		h = fnvHashString(h, a.Tag)
 		h = fnvHashF32(h, a.Value)
@@ -95,7 +105,7 @@ type instKey [maxVarAxes]float32
 // parseVarAxes returns the axes of the font's fvar table, or nil when the
 // font is not variable or its fvar cannot be used.
 func parseVarAxes(ld *ot.Loader) []tables.VariationAxisRecord {
-	raw, err := ld.RawTable(ot.MustNewTag("fvar"))
+	raw, err := ld.RawTable(fvarTag)
 	if err != nil {
 		return nil
 	}
@@ -124,6 +134,21 @@ func autoOpsz(pt float64) float32 {
 	return float32(math.Round(pt*2) / 2)
 }
 
+// wghtRange returns the range of the wght axis of a face, or zeros when it has
+// none. Discovery calls it for every system font, so it reads fvar only when
+// the table is there.
+func wghtRange(ld *ot.Loader) (lo, hi float32) {
+	if !slices.Contains(ld.Tables(), fvarTag) {
+		return 0, 0
+	}
+	for _, a := range parseVarAxes(ld) {
+		if a.Tag == wghtTag {
+			return a.Minimum, a.Maximum
+		}
+	}
+	return 0, 0
+}
+
 // loadFace returns the face of path to shape and draw size (device px) with
 // the variations of v. For a font that is not variable, and when every axis
 // is at its default, it is the cached base face itself.
@@ -143,6 +168,9 @@ func (cf *cachedFace) designValues(size float64, v varSpec) (key instKey, isDefa
 		val := a.Default
 		if a.Tag == opszTag && v.scale > 0 && size > 0 {
 			val = autoOpsz(size / v.scale)
+		}
+		if a.Tag == wghtTag && v.weight >= cssWeightSemibold {
+			val = float32(v.weight)
 		}
 		for _, ua := range v.axes {
 			if len(ua.Tag) == 4 && ot.MustNewTag(ua.Tag) == a.Tag {

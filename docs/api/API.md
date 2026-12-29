@@ -51,7 +51,7 @@ Pre\-computed [Layout](<#Layout>) values from [TextSystem.LayoutText](<#TextSyst
 
 ### Styling
 
-[TextConfig](<#TextConfig>) controls rendering: [TextStyle](<#TextStyle>) sets font, color, background highlight \([TextStyle.BgColor](<#TextStyle>)\), decorations \(underline, strikethrough\), stroke \([TextStyle.StrokeWidth](<#TextStyle>), [TextStyle.StrokeColor](<#TextStyle>)\), and [TextStyle.LetterSpacing](<#TextStyle>). [TextStyle.Typeface](<#TextStyle>) overrides weight/style programmatically. [BlockStyle](<#BlockStyle>) sets wrapping \([WrapNone](<#WrapNone>), [WrapWord](<#WrapNone>), [WrapChar](<#WrapNone>), [WrapWordChar](<#WrapNone>)\), alignment, first\-line indent \(negative = hanging\), line spacing, width, and tab stops. [TextMetrics.LineHeight](<#TextMetrics>) \(ascent\+descent\+leading, floored to 1.15×em\) is the recommended baseline\-to\-baseline advance for stacking lines.
+[TextConfig](<#TextConfig>) controls rendering: [TextStyle](<#TextStyle>) sets font, color, background highlight \([TextStyle.BgColor](<#TextStyle>)\), decorations \(underline, strikethrough\), stroke \([TextStyle.StrokeWidth](<#TextStyle>), [TextStyle.StrokeColor](<#TextStyle>)\), and [TextStyle.LetterSpacing](<#TextStyle>). [TextStyle.Typeface](<#TextStyle>) overrides weight/style programmatically: regular, semibold or bold, upright or italic. A family with no semibold face draws [TypefaceSemibold](<#TypefaceRegular>) as bold. [BlockStyle](<#BlockStyle>) sets wrapping \([WrapNone](<#WrapNone>), [WrapWord](<#WrapNone>), [WrapChar](<#WrapNone>), [WrapWordChar](<#WrapNone>)\), alignment, first\-line indent \(negative = hanging\), line spacing, width, and tab stops. [TextMetrics.LineHeight](<#TextMetrics>) \(ascent\+descent\+leading, floored to 1.15×em\) is the recommended baseline\-to\-baseline advance for stacking lines.
 
 ```
 cfg := glyph.TextConfig{
@@ -992,7 +992,7 @@ type ClauseRects struct {
 ```
 
 <a name="ClauseStyle"></a>
-## type [ClauseStyle](<https://github.com/go-gui-org/go-glyph/blob/main/enums.go#L59>)
+## type [ClauseStyle](<https://github.com/go-gui-org/go-glyph/blob/main/enums.go#L66>)
 
 ClauseStyle identifies the visual style of an IME clause.
 
@@ -1040,7 +1040,7 @@ func LerpColor(a, b Color, t float32) Color
 LerpColor linearly interpolates between two colors. t is clamped to \[0,1\].
 
 <a name="CompositionPhase"></a>
-## type [CompositionPhase](<https://github.com/go-gui-org/go-glyph/blob/main/enums.go#L50>)
+## type [CompositionPhase](<https://github.com/go-gui-org/go-glyph/blob/main/enums.go#L57>)
 
 CompositionPhase tracks IME preedit state.
 
@@ -1252,7 +1252,7 @@ func (ctx *Context) AddFontFile(path string) error
 AddFontFile registers a font file, extracting its family name and aspect \(bold/italic\) so it resolves through the normal path lookup. Every face of a collection \(.ttc\) is registered.
 
 <a name="Context.FontHeight"></a>
-### func \(\*Context\) [FontHeight](<https://github.com/go-gui-org/go-glyph/blob/main/context_puregoft.go#L187>)
+### func \(\*Context\) [FontHeight](<https://github.com/go-gui-org/go-glyph/blob/main/context_puregoft.go#L189>)
 
 ```go
 func (ctx *Context) FontHeight(cfg TextConfig) (float32, error)
@@ -1261,7 +1261,7 @@ func (ctx *Context) FontHeight(cfg TextConfig) (float32, error)
 FontHeight returns ascent \+ descent in logical pixels.
 
 <a name="Context.FontMetrics"></a>
-### func \(\*Context\) [FontMetrics](<https://github.com/go-gui-org/go-glyph/blob/main/context_puregoft.go#L199>)
+### func \(\*Context\) [FontMetrics](<https://github.com/go-gui-org/go-glyph/blob/main/context_puregoft.go#L201>)
 
 ```go
 func (ctx *Context) FontMetrics(cfg TextConfig) (TextMetrics, error)
@@ -1312,7 +1312,7 @@ func (ctx *Context) LayoutText(text string, cfg TextConfig) (Layout, error)
 LayoutText shapes and wraps text using FreeType\+HarfBuzz.
 
 <a name="Context.ResolveFontName"></a>
-### func \(\*Context\) [ResolveFontName](<https://github.com/go-gui-org/go-glyph/blob/main/context_puregoft.go#L222>)
+### func \(\*Context\) [ResolveFontName](<https://github.com/go-gui-org/go-glyph/blob/main/context_puregoft.go#L224>)
 
 ```go
 func (ctx *Context) ResolveFontName(fontDescStr string) (string, error)
@@ -2190,7 +2190,7 @@ func (m MutationResult) ToChange(inserted string) TextChange
 ToChange converts a MutationResult to a TextChange.
 
 <a name="OperationType"></a>
-## type [OperationType](<https://github.com/go-gui-org/go-glyph/blob/main/enums.go#L68>)
+## type [OperationType](<https://github.com/go-gui-org/go-glyph/blob/main/enums.go#L75>)
 
 OperationType identifies the kind of undo operation.
 
@@ -3155,9 +3155,11 @@ type TransformedFillBackend interface {
 ```
 
 <a name="Typeface"></a>
-## type [Typeface](<https://github.com/go-gui-org/go-glyph/blob/main/enums.go#L40>)
+## type [Typeface](<https://github.com/go-gui-org/go-glyph/blob/main/enums.go#L45>)
 
-Typeface specifies bold/italic style programmatically.
+Typeface specifies weight and slant programmatically.
+
+Semibold \(weight 600\) draws with the first of these that the family has: a semibold face, a variable face set to 600, the bold face, the regular face. Many families have no semibold face \(Helvetica, DejaVu Sans\), so there semibold looks the same as bold.
 
 ```go
 type Typeface int
@@ -3167,10 +3169,12 @@ type Typeface int
 
 ```go
 const (
-    TypefaceRegular    Typeface = iota // Default — preserves font_name style.
-    TypefaceBold                       // Override to bold.
-    TypefaceItalic                     // Override to italic.
-    TypefaceBoldItalic                 // Override to bold+italic.
+    TypefaceRegular        Typeface = iota // Default — preserves font_name style.
+    TypefaceBold                           // Override to bold.
+    TypefaceItalic                         // Override to italic.
+    TypefaceBoldItalic                     // Override to bold+italic.
+    TypefaceSemibold                       // Override to semibold.
+    TypefaceSemiboldItalic                 // Override to semibold+italic.
 )
 ```
 

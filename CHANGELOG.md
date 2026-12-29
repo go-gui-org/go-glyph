@@ -8,6 +8,26 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [v1.32.0] - 2026-12-29
+
+### Added
+
+- **Semibold text (go-gui-org/go-gui#1725).** `TypefaceSemibold` and
+  `TypefaceSemiboldItalic` ask for weight 600. Text draws with the first of
+  these that the family has: a semibold face, a variable face set to 600, the
+  bold face, the regular face. Helvetica and DejaVu Sans have no semibold face,
+  so there semibold looks the same as bold.
+
+### Fixed
+
+- **Bold works in families that ship only as a variable font.** The weight of the
+  style did not set the `wght` axis, so SF (the macOS system font) drew bold
+  text as regular. It now draws bold. Text in such a font changes its look and
+  its width. A `wght` value in `VariationAxes` still wins.
+- **A "Semibold" keyword in a font name now applies on native builds.** It was
+  ignored, so "Family Semibold" drew as regular. The web build already applied
+  it.
+
 ## [v1.31.0] - 2026-11-30
 
 ### Added
