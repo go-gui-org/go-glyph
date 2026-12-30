@@ -93,10 +93,10 @@ func loadGlyphFT(atlas *GlyphAtlas, fontPaths map[string]string,
 	ch string, runText string, targetRuneIdx int, item Item, subpixelBin int,
 	scaleFactor float32, curve coverageCurve, hint bool) (LoadGlyphResult, error) {
 
-	family, fontSize, bold, italic := resolveFTFontParams(item.Style, scaleFactor)
+	family, fontSize, weight, italic := resolveFTFontParams(item.Style, scaleFactor)
 	var pathBuf [maxFallbackPaths]string
 	paths := fontFallbackPaths(pathBuf[:0], renderFontPaths(fontPaths), family,
-		bold, italic)
+		weight, italic)
 	subpixelShift := float64(subpixelBin) / 4.0
 	ro := rasterOpts{hint: hintAtScale(hint, scaleFactor), darken: stemDarkening, curve: curve,
 		vary: varSpecFor(item.Style, scaleFactor)}
@@ -180,10 +180,10 @@ func loadStrokedGlyphFT(atlas *GlyphAtlas, fontPaths map[string]string,
 			subpixelBin, scaleFactor, curve, hint)
 	}
 
-	family, fontSize, bold, italic := resolveFTFontParams(item.Style, scaleFactor)
+	family, fontSize, weight, italic := resolveFTFontParams(item.Style, scaleFactor)
 	var pathBuf [maxFallbackPaths]string
 	paths := fontFallbackPaths(pathBuf[:0], renderFontPaths(fontPaths), family,
-		bold, italic)
+		weight, italic)
 	subpixelShift := float64(subpixelBin) / 4.0
 	ro := rasterOpts{hint: hintAtScale(hint, scaleFactor), darken: stemDarkening, curve: curve,
 		vary: varSpecFor(item.Style, scaleFactor)}

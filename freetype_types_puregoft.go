@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/go-text/typesetting/font"
 	ot "github.com/go-text/typesetting/font/opentype"
@@ -484,11 +485,11 @@ func shapingFeatures(ff *FontFeatures) []harfbuzz.Feature {
 func newFTFont(_ FTLibrary, fontPaths map[string]string,
 	style TextStyle, scaleFactor float32) ftFont {
 
-	family, size, bold, italic := resolveFTFontParams(style, scaleFactor)
+	family, size, weight, italic := resolveFTFontParams(style, scaleFactor)
 	v := varSpecFor(style, scaleFactor)
 	var pathBuf [maxFallbackPaths]string
 	for _, path := range fontFallbackPaths(pathBuf[:0], fontPaths, family,
-		bold, italic) {
+		weight, italic) {
 		if f := openFTFont(path, size, v); f.face != nil {
 			return f
 		}
@@ -1049,7 +1050,7 @@ func nonZeroUpem(upem uint16) uint16 {
 }
 
 func resolveFTFontParams(style TextStyle, scaleFactor float32) (
-	family string, size float64, bold, italic bool,
+	family string, size float64, weight int, italic bool,
 ) {
 	family = resolveFontFamily(style.FontName)
 
@@ -1057,20 +1058,75 @@ func resolveFTFontParams(style TextStyle, scaleFactor float32) (
 	// 26.6 shaping scale (int32(size*64)) into an undefined conversion.
 	size = float64(resolveFontSize(style)) * float64(scaleFactor)
 
-	bold = style.Typeface == TypefaceBold ||
-		style.Typeface == TypefaceBoldItalic
 	italic = style.Typeface == TypefaceItalic ||
-		style.Typeface == TypefaceBoldItalic
+		style.Typeface == TypefaceBoldItalic ||
+		style.Typeface == TypefaceSemiboldItalic
 
 	lower := strings.ToLower(style.FontName)
-	if !bold && strings.Contains(lower, " bold") {
-		bold = true
-	}
 	if !italic && strings.Contains(lower, " italic") {
 		italic = true
 	}
 
-	return family, size, bold, italic
+	return family, size, styleWeight(style), italic
+}
+
+// styleWeight returns the CSS weight a style asks for: 400, 600 or 700. The
+// Typeface field wins. A keyword in the font name applies only when Typeface
+// carries no weight.
+func styleWeight(style TextStyle) int {
+	switch style.Typeface {
+	case TypefaceBold, TypefaceBoldItalic:
+		return cssWeightBold
+	case TypefaceSemibold, TypefaceSemiboldItalic:
+		return cssWeightSemibold
+	}
+	return fontNameWeight(style.FontName)
+}
+
+// fontNameWeight returns the weight that the trailing style words of a font
+// name ask for: 400, 600 or 700. It reads the words fontNameStyle reads, so a
+// family named "Semibold Display" keeps its normal weight. It is separate
+// because it runs once per layout and per glyph load and must not allocate.
+func fontNameWeight(name string) int {
+	rest, word := cutLastWord(name)
+	if parseFontSize(word) > 0 {
+		rest, word = cutLastWord(rest)
+	}
+	weight := cssWeightNormal
+	// The first word is always part of the family, so stop when none is left.
+	for rest != "" && isFontStyleWord(word) {
+		switch {
+		case strings.EqualFold(word, "bold"):
+			weight = cssWeightBold
+		case strings.EqualFold(word, "semibold"):
+			weight = cssWeightSemibold
+		}
+		rest, word = cutLastWord(rest)
+	}
+	return weight
+}
+
+// cutLastWord splits s into its last word and the text before it.
+func cutLastWord(s string) (rest, word string) {
+	s = strings.TrimSpace(s)
+	// The same white space as strings.Fields, which family parsing uses.
+	i := strings.LastIndexFunc(s, unicode.IsSpace)
+	if i < 0 {
+		return "", s
+	}
+	_, n := utf8.DecodeRuneInString(s[i:])
+	return strings.TrimSpace(s[:i]), s[i+n:]
+}
+
+// isFontStyleWord is a fontStyleWords lookup that ignores case and does not
+// allocate.
+func isFontStyleWord(word string) bool {
+	for w := range fontStyleWords {
+		if strings.EqualFold(w, word) {
+			return true
+		}
+	}
+	return false
 }
 
 // maxFallbackPaths is the most paths fontFallbackPaths appends: the styled face,
@@ -1085,13 +1141,13 @@ const maxFallbackPaths = 3
 // buf[:0] from a local [maxFallbackPaths]string and the call does not allocate.
 // It runs once per layout and once per glyph load, so this matters.
 func fontFallbackPaths(dst []string, fontPaths map[string]string,
-	family string, bold, italic bool) []string {
+	family string, weight int, italic bool) []string {
 
-	primary := resolveFontPath(fontPaths, family, bold, italic)
+	primary := resolveFontPath(fontPaths, family, weight, italic)
 	paths := append(dst, primary)
 
-	if bold || italic {
-		regular := resolveFontPath(fontPaths, family, false, false)
+	if weight != cssWeightNormal || italic {
+		regular := resolveFontPath(fontPaths, family, cssWeightNormal, false)
 		if regular != primary {
 			paths = append(paths, regular)
 		}
@@ -1108,24 +1164,30 @@ func fontFallbackPaths(dst []string, fontPaths map[string]string,
 // resolveFontFamily maps generic font names to concrete platform font
 // families; it is defined per-OS (see discover_linux.go / discover_android.go).
 
-// resolveFontPath finds the .ttf/.otf path for a family+style combo.
+// resolveFontPath finds the .ttf/.otf path for a family+style combo. A
+// semibold request with no semibold key takes the bold key, and a semibold
+// italic request with neither takes the italic key.
 func resolveFontPath(fontPaths map[string]string,
-	family string, bold, italic bool) string {
+	family string, weight int, italic bool) string {
 
 	// Try style-specific keys first.
-	suffix := ""
-	if bold && italic {
-		suffix = "-BoldItalic"
-	} else if bold {
-		suffix = "-Bold"
-	} else if italic {
-		suffix = "-Italic"
-	} else {
-		suffix = "-Regular"
+	if weight == cssWeightSemibold {
+		suffix := "-Semibold"
+		if italic {
+			suffix = "-SemiboldItalic"
+		}
+		if p, ok := fontPaths[family+suffix]; ok {
+			return p
+		}
 	}
-
-	if p, ok := fontPaths[family+suffix]; ok {
+	if p, ok := fontPaths[family+styleSuffix(weight > cssWeightNormal, italic)]; ok {
 		return p
+	}
+	// Keep the slant before the weight is given up.
+	if weight == cssWeightSemibold && italic {
+		if p, ok := fontPaths[family+"-Italic"]; ok {
+			return p
+		}
 	}
 	// Fall back to regular variant.
 	if p, ok := fontPaths[family+"-Regular"]; ok {
