@@ -59,19 +59,19 @@ func DrawTypography(a *App, x, y, w float32) {
 	}
 	// The default sans families (Helvetica, DejaVu Sans) have no semibold
 	// face, so semibold looks like bold there. "System Font" is SF on macOS
-	// and iOS, which shows all three weights.
+	// and iOS, which shows all three weights. Two columns keep every sample
+	// inside a phone viewport.
 	weights := []struct {
 		label string
 		tf    glyph.Typeface
-		x     float32
 	}{
-		{"Regular", glyph.TypefaceRegular, 0},
-		{"Semibold", glyph.TypefaceSemibold, 100},
-		{"Semibold Italic", glyph.TypefaceSemiboldItalic, 210},
-		{"Bold", glyph.TypefaceBold, 380},
+		{"Regular", glyph.TypefaceRegular},
+		{"Semibold", glyph.TypefaceSemibold},
+		{"Bold", glyph.TypefaceBold},
+		{"Semibold Italic", glyph.TypefaceSemiboldItalic},
 	}
-	for _, f := range weights {
-		_ = a.TS.DrawText(x+f.x, y+dy, f.label, glyph.TextConfig{
+	for i, f := range weights {
+		_ = a.TS.DrawText(x+float32(i%2)*150, y+dy+float32(i/2)*28, f.label, glyph.TextConfig{
 			Style: glyph.TextStyle{
 				FontName: "System Font 18", Color: TextColor, Typeface: f.tf,
 			},

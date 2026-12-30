@@ -60,6 +60,9 @@ func TestStyleWeight(t *testing.T) {
 		{TextStyle{FontName: "F Semibold Display Bold 12"}, 700, false},
 		{TextStyle{FontName: "F SEMIBOLD Italic 12"}, 600, true},
 		{TextStyle{FontName: "Bold"}, 400, false},
+		// Family parsing splits on any white space, so this must too.
+		{TextStyle{FontName: "F Bold\n12"}, 700, false},
+		{TextStyle{FontName: "F\u00a0Semibold\v12"}, 600, false},
 	}
 	for _, tc := range tests {
 		_, _, weight, italic := resolveFTFontParams(tc.style, 1)

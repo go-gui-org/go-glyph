@@ -49,7 +49,7 @@ const (
 func BuildSections() []Section {
 	return []Section{
 		{"INTRO", 100, DrawIntro},
-		{"TYPOGRAPHY", 232, DrawTypography},
+		{"TYPOGRAPHY", 260, DrawTypography},
 		{"DECORATIONS", 110, DrawDecorations},
 		{"TEXT STROKE", 150, DrawStroke},
 		{"LAYOUT", 220, DrawLayout},

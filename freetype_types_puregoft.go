@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/go-text/typesetting/font"
 	ot "github.com/go-text/typesetting/font/opentype"
@@ -1108,11 +1109,13 @@ func fontNameWeight(name string) int {
 // cutLastWord splits s into its last word and the text before it.
 func cutLastWord(s string) (rest, word string) {
 	s = strings.TrimSpace(s)
-	i := strings.LastIndexAny(s, " \t")
+	// The same white space as strings.Fields, which family parsing uses.
+	i := strings.LastIndexFunc(s, unicode.IsSpace)
 	if i < 0 {
 		return "", s
 	}
-	return strings.TrimSpace(s[:i]), s[i+1:]
+	_, n := utf8.DecodeRuneInString(s[i:])
+	return strings.TrimSpace(s[:i]), s[i+n:]
 }
 
 // isFontStyleWord is a fontStyleWords lookup that ignores case and does not
