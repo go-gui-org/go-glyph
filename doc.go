@@ -59,8 +59,9 @@
 // highlight ([TextStyle.BgColor]), decorations (underline, strikethrough),
 // stroke ([TextStyle.StrokeWidth], [TextStyle.StrokeColor]), and
 // [TextStyle.LetterSpacing]. [TextStyle.Typeface] overrides weight/style
-// programmatically: regular, semibold or bold, upright or italic. A family
-// with no semibold face draws [TypefaceSemibold] as bold. [BlockStyle] sets wrapping ([WrapNone], [WrapWord],
+// programmatically: regular, semibold or bold, upright or italic.
+// [TypefaceSemibold] draws with a semibold face, a variable face at 600, the
+// bold face, then the regular face: the first that the family has. [BlockStyle] sets wrapping ([WrapNone], [WrapWord],
 // [WrapChar], [WrapWordChar]), alignment, first-line indent (negative =
 // hanging), line spacing, width, and tab stops. [TextMetrics.LineHeight]
 // (ascent+descent+leading, floored to 1.15×em) is the recommended

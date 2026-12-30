@@ -29,6 +29,8 @@ func TestResolveFontPathWeights(t *testing.T) {
 		{"bold only", boldOnly, cssWeightSemibold, false, "b"},
 		{"bold italic only", boldOnly, cssWeightSemibold, true, "bi"},
 		{"regular only", regOnly, cssWeightSemibold, false, "r"},
+		{"italic only", map[string]string{"F-Regular": "r", "F-Italic": "i"},
+			cssWeightSemibold, true, "i"},
 		{"bold ignores semibold", full, cssWeightBold, false, "b"},
 		{"regular", full, cssWeightNormal, false, "r"},
 	}
@@ -53,6 +55,11 @@ func TestStyleWeight(t *testing.T) {
 		{TextStyle{FontName: "F Bold 12"}, 700, false},
 		{TextStyle{FontName: "F Semibold", Typeface: TypefaceBold}, 700, false},
 		{TextStyle{FontName: "F Bold", Typeface: TypefaceSemibold}, 600, false},
+		// Only trailing words are keywords: the rest is the family name.
+		{TextStyle{FontName: "F Semibold Display"}, 400, false},
+		{TextStyle{FontName: "F Semibold Display Bold 12"}, 700, false},
+		{TextStyle{FontName: "F SEMIBOLD Italic 12"}, 600, true},
+		{TextStyle{FontName: "Bold"}, 400, false},
 	}
 	for _, tc := range tests {
 		_, _, weight, italic := resolveFTFontParams(tc.style, 1)
@@ -64,6 +71,13 @@ func TestStyleWeight(t *testing.T) {
 			t.Errorf("%q/%d: varSpec weight %d, want %d", tc.style.FontName,
 				tc.style.Typeface, got, tc.weight)
 		}
+	}
+}
+
+func TestStyleWeightAllocs(t *testing.T) {
+	style := TextStyle{FontName: "Fira Code SemiBold Italic 12"}
+	if n := testing.AllocsPerRun(100, func() { _ = styleWeight(style) }); n != 0 {
+		t.Errorf("styleWeight allocs = %v, want 0", n)
 	}
 }
 
@@ -172,6 +186,7 @@ func TestVariableSystemFontWeights(t *testing.T) {
 		if f.face == nil {
 			t.Fatal("no font")
 		}
+		t.Cleanup(f.close)
 		_, px, _, _ := resolveFTFontParams(style, 1)
 		if cf := loadFace(f.path, px, varSpecFor(style, 1)); cf != f.cf {
 			t.Errorf("typeface %d: renderer face differs from layout face", tf)
@@ -194,9 +209,45 @@ func TestVariableSystemFontWeights(t *testing.T) {
 			sum += int(res.data[i])
 		}
 		inks = append(inks, sum)
-		f.close()
 	}
 	if inks[0] >= inks[1] || inks[1] >= inks[2] {
 		t.Errorf("ink regular/semibold/bold = %v, want increasing", inks)
+	}
+}
+
+// A variable face whose default weight is 600 or 700 takes the exact key in
+// registerFontPath. A static face of that weight must still win in both walk
+// orders, with the calls discovery makes.
+func TestStaticBeatsVariableDefault(t *testing.T) {
+	for _, w := range []font.Weight{font.WeightSemibold, font.WeightBold} {
+		for _, staticFirst := range []bool{true, false} {
+			paths := map[string]string{}
+			weights := map[string]font.Weight{}
+			italics := map[string]bool{}
+			a := font.Aspect{Style: font.StyleNormal, Weight: w}
+			static := func() {
+				registerFontPath(paths, weights, italics, nil, "F", a, "static")
+			}
+			vary := func() {
+				registerFontPath(paths, weights, italics, nil, "F", a, "var")
+				registerVariableWeights(paths, weights, italics, "F", a,
+					100, 900, "var")
+			}
+			if staticFirst {
+				static()
+				vary()
+			} else {
+				vary()
+				static()
+			}
+			key := "F-Semibold"
+			if w == font.WeightBold {
+				key = "F-Bold"
+			}
+			if paths[key] != "static" {
+				t.Errorf("weight %v static first %v: %s = %q", w, staticFirst,
+					key, paths[key])
+			}
+		}
 	}
 }

@@ -369,6 +369,11 @@ func registerVariableWeights(fontPaths map[string]string,
 	}
 	_, italic := aspectBoldItalic(aspect)
 	fill := func(key string, target font.Weight) {
+		// registerFontPath files the face at its default weight. When that is
+		// the exact target, move it one unit off so a later static face wins.
+		if fontPaths[key] == path && keyWeights[key] == target {
+			keyWeights[key] = target + 1
+		}
 		if float32(target) >= lo && float32(target) <= hi {
 			considerFontKey(fontPaths, keyWeights, keyItalics, key,
 				target+1, italic, target, path)

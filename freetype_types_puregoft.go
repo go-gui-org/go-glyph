@@ -1079,15 +1079,51 @@ func styleWeight(style TextStyle) int {
 	case TypefaceSemibold, TypefaceSemiboldItalic:
 		return cssWeightSemibold
 	}
-	// Runs once per layout and per glyph load. containsFoldASCII folds case in
-	// place, so this does not allocate.
-	switch {
-	case containsFoldASCII(style.FontName, " bold"):
-		return cssWeightBold
-	case containsFoldASCII(style.FontName, " semibold"):
-		return cssWeightSemibold
+	return fontNameWeight(style.FontName)
+}
+
+// fontNameWeight returns the weight that the trailing style words of a font
+// name ask for: 400, 600 or 700. It reads the words fontNameStyle reads, so a
+// family named "Semibold Display" keeps its normal weight. It is separate
+// because it runs once per layout and per glyph load and must not allocate.
+func fontNameWeight(name string) int {
+	rest, word := cutLastWord(name)
+	if parseFontSize(word) > 0 {
+		rest, word = cutLastWord(rest)
 	}
-	return cssWeightNormal
+	weight := cssWeightNormal
+	// The first word is always part of the family, so stop when none is left.
+	for rest != "" && isFontStyleWord(word) {
+		switch {
+		case strings.EqualFold(word, "bold"):
+			weight = cssWeightBold
+		case strings.EqualFold(word, "semibold"):
+			weight = cssWeightSemibold
+		}
+		rest, word = cutLastWord(rest)
+	}
+	return weight
+}
+
+// cutLastWord splits s into its last word and the text before it.
+func cutLastWord(s string) (rest, word string) {
+	s = strings.TrimSpace(s)
+	i := strings.LastIndexAny(s, " \t")
+	if i < 0 {
+		return "", s
+	}
+	return strings.TrimSpace(s[:i]), s[i+1:]
+}
+
+// isFontStyleWord is a fontStyleWords lookup that ignores case and does not
+// allocate.
+func isFontStyleWord(word string) bool {
+	for w := range fontStyleWords {
+		if strings.EqualFold(w, word) {
+			return true
+		}
+	}
+	return false
 }
 
 // maxFallbackPaths is the most paths fontFallbackPaths appends: the styled face,
@@ -1126,7 +1162,8 @@ func fontFallbackPaths(dst []string, fontPaths map[string]string,
 // families; it is defined per-OS (see discover_linux.go / discover_android.go).
 
 // resolveFontPath finds the .ttf/.otf path for a family+style combo. A
-// semibold request with no semibold key takes the bold key.
+// semibold request with no semibold key takes the bold key, and a semibold
+// italic request with neither takes the italic key.
 func resolveFontPath(fontPaths map[string]string,
 	family string, weight int, italic bool) string {
 
@@ -1142,6 +1179,12 @@ func resolveFontPath(fontPaths map[string]string,
 	}
 	if p, ok := fontPaths[family+styleSuffix(weight > cssWeightNormal, italic)]; ok {
 		return p
+	}
+	// Keep the slant before the weight is given up.
+	if weight == cssWeightSemibold && italic {
+		if p, ok := fontPaths[family+"-Italic"]; ok {
+			return p
+		}
 	}
 	// Fall back to regular variant.
 	if p, ok := fontPaths[family+"-Regular"]; ok {
