@@ -8,14 +8,15 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [v1.33.0] - 2026-12-31
+
 ### Changed
 
 - **Small color emoji on macOS are the size CoreText draws them.** Apple Color
   Emoji was 1 em at every size. Below 24 pt the bitmap is now larger than 1 em,
   and below 29 pt the advance is too: at 13 pt the box is 16.25 pt and the
-  advance is 17 pt.
-  Line height does not change. Grid callers (`EmojiBoxWidth`) keep their cell.
-  Other color fonts do not change.
+  advance is 17 pt. Line height does not change. Grid callers (`EmojiBoxWidth`)
+  keep their cell. Other color fonts do not change.
 
 ## [v1.32.0] - 2026-12-29
 
