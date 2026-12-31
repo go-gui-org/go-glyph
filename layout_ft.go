@@ -340,11 +340,12 @@ func (ctx *Context) emojiAdvance(text string, em float64) (float64, bool) {
 				ok = false
 				break
 			}
-			w += float64(buf.Pos[i].XAdvance)/64.0*boxScale + 2*bearing
+			w += float64(buf.Pos[i].XAdvance) / 64.0 * boxScale
 		}
 		releaseShapeBuffer(buf)
 		if ok && w > 0 {
-			return w, true
+			// Once per cluster, not per glyph: the cluster is one box.
+			return w + 2*bearing, true
 		}
 	}
 	return 0, false

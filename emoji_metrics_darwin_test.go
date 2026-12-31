@@ -224,3 +224,18 @@ func TestColorGlyphBoxSmallSizes(t *testing.T) {
 		}
 	}
 }
+
+// One cluster is one rasterized box, so it gets the side bearings once, even
+// when it shapes to more than one glyph. Two faces that Apple Color Emoji
+// cannot join with a ZWJ stay two glyphs.
+func TestEmojiAdvanceAddsBearingOncePerCluster(t *testing.T) {
+	ctx := emojiTestContext(t)
+	got, ok := ctx.emojiAdvance("\U0001F600\u200D\U0001F600", 13)
+	if !ok {
+		t.Fatal("no color font draws the cluster")
+	}
+	// Two 16.25 pt boxes and one pair of 0.37375 pt side bearings.
+	if want := 2*16.25 + 2*0.37375; math.Abs(got-want) > 0.05 {
+		t.Errorf("advance = %v, want %v", got, want)
+	}
+}
