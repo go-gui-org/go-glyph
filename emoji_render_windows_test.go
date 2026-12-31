@@ -31,7 +31,7 @@ func TestEmojiRendersColorCOLR(t *testing.T) {
 			renderable = true
 			break
 		}
-		if _, ok := renderColorGlyph(nil, p, 32, "\U0001F600"); ok {
+		if _, ok := renderColorGlyph(nil, p, 32, 1, "\U0001F600"); ok {
 			renderable = true
 			break
 		}

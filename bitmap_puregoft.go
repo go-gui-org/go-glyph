@@ -105,7 +105,8 @@ func loadGlyphFT(atlas *GlyphAtlas, fontPaths map[string]string,
 
 	if item.UseOriginalColor {
 		for _, fp := range ftColorFallbacksSingleton {
-			if r, ok := renderColorGlyph(atlas, fp, fontSize, ch); ok {
+			if r, ok := renderColorGlyph(atlas, fp, fontSize,
+				float64(scaleFactor), ch); ok {
 				res = r
 				break
 			}
@@ -660,7 +661,11 @@ func addOutline(rz *vector.Rasterizer, g placedGlyph,
 // the first shaped glyph of text. Positioning is approximate for the
 // spike: the glyph is placed as a full-ascent cell (left=0, top=height);
 // the renderer scales it into the emoji cell.
-func renderColorGlyph(atlas *GlyphAtlas, path string, size float64, text string) (*rasterResult, bool) {
+//
+// size is in device pixels. scale is the display scale factor, which the sbix
+// size curve needs to get the size in points.
+func renderColorGlyph(atlas *GlyphAtlas, path string, size, scale float64,
+	text string) (*rasterResult, bool) {
 	if !validRenderSize(size) {
 		return nil, false
 	}
@@ -689,7 +694,14 @@ func renderColorGlyph(atlas *GlyphAtlas, path string, size float64, text string)
 	//
 	// lockedCall releases the lock even if go-text panics on a defective
 	// table, and reports that as failure (glyph not drawn).
-	ppem := uint16(min(size+0.5, 65535))
+	// An enlarged sbix emoji needs the strike for its box, not for the em, or
+	// the bitmap is scaled up and loses detail.
+	strike := size
+	if cf.sbix {
+		boxScale, _, _ := sbixEmojiMetrics(size, scale)
+		strike *= boxScale
+	}
+	ppem := uint16(min(strike+0.5, 65535))
 	var pngData []byte
 	var ext font.GlyphExtents
 	var extOK bool
@@ -733,7 +745,7 @@ func renderColorGlyph(atlas *GlyphAtlas, path string, size float64, text string)
 	// the requested size and place it by the font's bearings, so the emoji
 	// is drawn the size and height a browser draws it. Without usable
 	// extents the strike keeps its own size, top edge on the ascent line.
-	box, ok := colorGlyphBox(ext, extOK, size, cf.upem, cf.sbix)
+	box, ok := colorGlyphBox(ext, extOK, size, scale, cf.upem, cf.sbix)
 	if !ok {
 		box = colorBox{w: w, h: h, left: 0, top: h}
 	}
@@ -765,15 +777,6 @@ func renderColorGlyph(atlas *GlyphAtlas, path string, size float64, text string)
 	return &rasterResult{data: out, w: box.w, h: box.h, left: box.left, top: box.top}, true
 }
 
-// sbixBaselineDrop is how far below the sbix table's bearings CoreText draws
-// an Apple Color Emoji glyph, as a fraction of the em. The table puts the
-// 1 em bitmap with its bottom on the baseline (originOffsetY 0); CoreText,
-// and so Safari and Chrome on macOS, draws it from 0.125 em below the
-// baseline to 0.875 em above it (CTFontGetBoundingRectsForGlyphs at 28 px
-// and larger, and the ink of a drawn glyph). No table field gives this
-// offset, so it is the measured value.
-const sbixBaselineDrop = 0.125
-
 // colorBox is where a color glyph bitmap goes at a given size, in pixels:
 // its size and its bearings (left from the pen origin, top up from the
 // baseline).
@@ -784,21 +787,28 @@ type colorBox struct {
 // colorGlyphBox converts a color glyph's extents (font units) to its box at
 // size pixels per em. ok is false when the extents are missing or empty, or
 // the box is not a usable size.
-func colorGlyphBox(ext font.GlyphExtents, extOK bool, size float64,
+//
+// An sbix glyph follows sbixEmojiMetrics: the table puts Apple Color Emoji as
+// a 1 em square with its bottom on the baseline (originOffsetY 0), and
+// CoreText draws it lower, and larger at small sizes.
+func colorGlyphBox(ext font.GlyphExtents, extOK bool, size, scale float64,
 	upem uint16, sbix bool) (colorBox, bool) {
 
 	if !extOK || !(ext.Width > 0) || !(ext.Height < 0) {
 		return colorBox{}, false
 	}
 	k := size / float64(nonZeroUpem(upem))
-	top := float64(ext.YBearing) * k
+	var drop, bearing float64
 	if sbix {
-		top -= sbixBaselineDrop * size
+		var boxScale float64
+		boxScale, drop, bearing = sbixEmojiMetrics(size, scale)
+		k *= boxScale
 	}
+	top := float64(ext.YBearing)*k - drop
 	box := colorBox{
 		w:    int(math.Round(float64(ext.Width) * k)),
 		h:    int(math.Round(-float64(ext.Height) * k)),
-		left: int(math.Round(float64(ext.XBearing) * k)),
+		left: int(math.Round(float64(ext.XBearing)*k + bearing)),
 		top:  int(math.Round(top)),
 	}
 	if box.w <= 0 || box.h <= 0 ||

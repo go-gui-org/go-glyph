@@ -24,7 +24,7 @@ func TestConcurrentRenderSharesFace(t *testing.T) {
 	// ppem set by renderColorGlyph.
 	var path string
 	for _, p := range ftColorFallbacksSingleton {
-		if _, ok := renderColorGlyph(nil, p, 32, emoji); ok {
+		if _, ok := renderColorGlyph(nil, p, 32, 1, emoji); ok {
 			path = p
 			break
 		}
@@ -50,7 +50,7 @@ func TestConcurrentRenderSharesFace(t *testing.T) {
 		defer wg.Done()
 		for i := range iters {
 			// Two sizes, so SetPpem writes a new value each time.
-			renderColorGlyph(nil, path, float64(20+i%2*20), emoji)
+			renderColorGlyph(nil, path, float64(20+i%2*20), 1, emoji)
 		}
 	}()
 	go func() {

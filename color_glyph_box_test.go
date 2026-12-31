@@ -9,7 +9,9 @@ import (
 )
 
 // colorGlyphBox turns font-unit extents into the bitmap box at the requested
-// size. An sbix glyph drops by sbixBaselineDrop, as CoreText draws it.
+// size. An sbix glyph drops by 0.125 em at 29 pt and larger, as CoreText draws
+// it. The small sizes, where macOS also enlarges it, are in
+// emoji_metrics_darwin_test.go.
 func TestColorGlyphBox(t *testing.T) {
 	// Apple Color Emoji: upem 800, a 1 em square with its bottom on the
 	// baseline per the sbix table.
@@ -35,7 +37,7 @@ func TestColorGlyphBox(t *testing.T) {
 			colorBox{w: 26, h: 24, left: 0, top: 19}},
 	}
 	for _, tc := range tests {
-		got, ok := colorGlyphBox(tc.ext, tc.ok, tc.size, tc.upem, tc.sbix)
+		got, ok := colorGlyphBox(tc.ext, tc.ok, tc.size, 1, tc.upem, tc.sbix)
 		if !ok || got != tc.want {
 			t.Errorf("%s: got %+v ok=%v, want %+v", tc.name, got, ok, tc.want)
 		}
@@ -54,7 +56,7 @@ func TestColorGlyphBox(t *testing.T) {
 		{"huge size", apple, true, 1e9},
 	}
 	for _, tc := range bad {
-		if got, ok := colorGlyphBox(tc.ext, tc.ok, tc.size, 800, true); ok {
+		if got, ok := colorGlyphBox(tc.ext, tc.ok, tc.size, 1, 800, true); ok {
 			t.Errorf("%s: got %+v ok=true, want ok=false", tc.name, got)
 		}
 	}
