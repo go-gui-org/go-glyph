@@ -308,6 +308,9 @@ func (ctx *Context) probeFallback(text string, wantColor bool,
 // marks emoji clusters color but keeps the run's text font (see
 // LayoutRichText). So the color font is looked up here, in the same order
 // probeFallback uses, with the cheap cmap coverage cache first.
+//
+// An sbix font takes the CoreText box and side bearings (sbixEmojiMetrics),
+// which the rasterizer also uses.
 func (ctx *Context) emojiAdvance(text string, em float64) (float64, bool) {
 	if !(em > 0) {
 		return 0, false
@@ -324,6 +327,10 @@ func (ctx *Context) emojiAdvance(text string, em float64) (float64, bool) {
 		if buf == nil {
 			continue
 		}
+		boxScale, bearing := 1.0, 0.0
+		if f.cf != nil && f.cf.sbix {
+			boxScale, _, bearing = sbixEmojiMetrics(em, float64(ctx.scaleFactor))
+		}
 		// Every glyph must be real: a ZWJ sequence the font cannot join
 		// shapes to its parts, and a .notdef among them means this font
 		// does not draw the cluster.
@@ -333,11 +340,12 @@ func (ctx *Context) emojiAdvance(text string, em float64) (float64, bool) {
 				ok = false
 				break
 			}
-			w += float64(buf.Pos[i].XAdvance) / 64.0
+			w += float64(buf.Pos[i].XAdvance) / 64.0 * boxScale
 		}
 		releaseShapeBuffer(buf)
 		if ok && w > 0 {
-			return w, true
+			// Once per cluster, not per glyph: the cluster is one box.
+			return w + 2*bearing, true
 		}
 	}
 	return 0, false
@@ -862,7 +870,8 @@ func (ctx *Context) buildLayout(clusters []graphemeCluster, text string, baseFon
 		}
 		if ch.isColor {
 			// A color emoji advances by the color font's own advance at the
-			// em size, as browsers do (Apple Color Emoji: 1 em). The text
+			// em size. Apple Color Emoji on macOS follows CoreText, which
+			// takes more than 1 em below 29 pt (sbixEmojiMetrics). The text
 			// font's line height (1.18 em for SF) left a gap after each
 			// emoji. A grid caller (EmojiBoxWidth) keeps the line-height
 			// cell it was built against, and so does a cluster no color

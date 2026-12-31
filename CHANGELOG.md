@@ -8,6 +8,15 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Changed
+
+- **Small color emoji on macOS are the size CoreText draws them.** Apple Color
+  Emoji was 1 em at every size. Below 24 pt the bitmap is now larger than 1 em,
+  and below 29 pt the advance is too: at 13 pt the box is 16.25 pt and the
+  advance is 17 pt.
+  Line height does not change. Grid callers (`EmojiBoxWidth`) keep their cell.
+  Other color fonts do not change.
+
 ## [v1.32.0] - 2026-12-29
 
 ### Added
@@ -20,8 +29,8 @@ and this project adheres to
 
 ### Fixed
 
-- **Bold works in families that ship only as a variable font.** The weight of the
-  style did not set the `wght` axis, so SF (the macOS system font) drew bold
+- **Bold works in families that ship only as a variable font.** The weight of
+  the style did not set the `wght` axis, so SF (the macOS system font) drew bold
   text as regular. It now draws bold. Text in such a font changes its look and
   its width. A `wght` value in `VariationAxes` still wins.
 - **A "Semibold" keyword in a font name now applies on native builds.** It was

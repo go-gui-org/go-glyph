@@ -52,7 +52,8 @@ type cachedFace struct {
 	upem  uint16
 	color bool
 	// sbix marks an Apple sbix bitmap font. CoreText draws its glyphs
-	// lower than the table's bearings say (see sbixBaselineDrop).
+	// lower, and at small sizes larger, than the table's bearings say (see
+	// sbixEmojiMetrics).
 	sbix bool
 	// typo holds the OS/2 typo metrics when the line box should come from
 	// them (see preferTypoLineBox); zero otherwise.
